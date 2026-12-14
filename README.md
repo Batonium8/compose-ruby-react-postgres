@@ -60,7 +60,7 @@ docker compose up -d --build --wait
 **Команды:**
 
 ```bash
-git clone <ссылка-на-репозиторий> /tmp/clean-check
+git clone https://github.com/Batonium8/compose-ruby-react-postgres /tmp/clean-check
 cd /tmp/clean-check
 cp .env.example .env
 docker compose -p clean_project up -d --build --wait
