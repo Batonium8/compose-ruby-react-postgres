@@ -70,8 +70,12 @@ curl http://localhost:8080/api/visits
 
 **Фактический вывод:**
 
-```text
-# TODO: вставьте ключевые строки вывода команд после прогона
+```bash
+curl -X POST http://localhost:8080/api/visits
+{"id":1,"created_at":"2026-12-14 19:05:48.984906"}%
+
+curl http://localhost:8080/api/visits
+{"count":1,"visits":[{"id":1,"created_at":"2026-12-14 19:05:48.984906"}]}%
 ```
 
 **Объяснение:** Флаг `-p clean_project` создаёт отдельный проект и новый пустой том `clean_project_pgdata`. PostgreSQL при первом старте автоматически выполняет `db/init.sql`, после прохождения `healthcheck` поднимается `backend` и `proxy`, и HTTP API сразу принимает и возвращает записи.
@@ -91,7 +95,8 @@ docker compose build --progress=plain
 **Фактический вывод:**
 
 ```text
-# TODO: вставьте строки вывода с CACHED на шаге RUN bundle install и пересборкой COPY
+#23 [backend builder 5/6] RUN bundle install
+#23 CACHED
 ```
 
 **Объяснение:** В `backend/Dockerfile` файлы `Gemfile*` копируются и устанавливаются (`RUN bundle install`) до `COPY . .`. При изменении только `backend/app.rb` слой с зависимостями не меняется и берётся из кэша (`CACHED`), а пересобираются только слои, зависящие от исходного кода.
@@ -113,7 +118,16 @@ curl http://localhost:8080/api/visits
 **Фактический вывод:**
 
 ```text
-# TODO: вставьте вывод docker volume ls и ответа GET /api/visits после повторного up
+docker volume ls | grep pgdata
+local     clean_project_pgdata
+local     compose_lab_pgdata
+
+docker compose down
+
+docker compose up -d --wait
+
+curl http://localhost:8080/api/visits
+{"count":2,"visits":[{"id":2,"created_at":"2026-12-14 19:13:29.39513"},{"id":1,"created_at":"2026-12-14 19:05:48.984906"}]}
 ```
 
 **Объяснение:** Команда `docker compose down` останавливает и удаляет контейнеры и сети, но сохраняет именованные тома. Данные PostgreSQL лежат в томе `<имя_проекта>_pgdata` (примонтированном в `/var/lib/postgresql/data`), поэтому после повторного запуска ранее созданная запись по-прежнему доступна по HTTP.
@@ -135,7 +149,32 @@ curl -i http://localhost:8080/api/visits
 **Фактический вывод:**
 
 ```text
-# TODO: вставьте статус 503 от curl, строку с DB error из логов backend и ответ 200 после start db
+docker compose -p clean_project stop db
+
+curl -i http://localhost:8080/api/visits
+HTTP/1.1 503 Service Unavailable
+Server: nginx
+Date: Mon, 14 Dec 2026 19:25:37 GMT
+Content-Type: application/json
+Content-Length: 84
+Connection: keep-alive
+x-content-type-options: nosniff
+
+backend-1  | DB error: could not translate host name "db" to address: Name does not resolve
+backend-1  | 172.19.0.4 - - [14/Dec/2026:19:25:37 +0000] "GET /visits HTTP/1.1" 503 84 0.1609
+
+docker compose -p clean_project start db
+
+curl -i http://localhost:8080/api/visits
+HTTP/1.1 200 OK
+Server: nginx
+Date: Mon, 14 Dec 2026 19:26:22 GMT
+Content-Type: application/json
+Content-Length: 123
+Connection: keep-alive
+x-content-type-options: nosniff
+
+{"count":2,"visits":[{"id":2,"created_at":"2026-12-14 19:13:29.39513"},{"id":1,"created_at":"2026-12-14 19:05:48.984906"}]}
 ```
 
 **Объяснение:** При остановке контейнера `db` запрос к `/api/visits` возвращает `503 Service Unavailable`, а в логах `backend` фиксируется ошибка подключения к `db:5432` (`DB error: ...`). После `docker compose start db` сервис восстанавливается автоматически без перезапуска `backend`, поскольку новое соединение с PostgreSQL открывается на каждый входящий запрос.
